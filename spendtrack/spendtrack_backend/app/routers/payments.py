@@ -18,6 +18,7 @@ class VerifyPaymentRequest(BaseModel):
     transaction_id: str
     tx_ref: str
     payment_type: str  # 'income' or 'expense'
+    amount: float  # The payment amount
     category_id: str | None = None
     category: str | None = None
     month: int
@@ -39,6 +40,9 @@ async def verify_payment(data: VerifyPaymentRequest, current_user: User = Depend
     ptype = data.payment_type.lower()
     if ptype not in ("income", "expense"):
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="payment_type must be 'income' or 'expense'")
+    
+    if data.amount <= 0:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="amount must be greater than 0")
 
     # Resolve category for expenses
     category_obj = None
@@ -62,7 +66,7 @@ async def verify_payment(data: VerifyPaymentRequest, current_user: User = Depend
         user_id=current_user.id,
         category_id=(str(category_obj.id) if category_obj is not None else None),
         category=(data.category if data.category else (category_obj.name if category_obj is not None else None)),
-        amount=0.0 if data is None else 0.0,
+        amount=data.amount,  # Use the amount from the payment
         description=data.description,
         month=data.month,
         year=data.year,
@@ -72,12 +76,6 @@ async def verify_payment(data: VerifyPaymentRequest, current_user: User = Depend
         tx_ref=data.tx_ref,
         flw_transaction_id=data.transaction_id
     )
-
-    # set amount from provider tx_ref mapping is not possible here; assume client will send a matching local amount via provider verify step
-    # For now we will not set amount to 0; instead try to infer amount from description or client would have created a pending transaction earlier.
-    # However, to keep behavior predictable, we will not leave amount as 0—raise if amount is not encoded in tx_ref.
-    # For simplicity set a placeholder amount of 0 and require client to update if needed.
-    txn.amount = 0.0
 
     db.add(txn)
 

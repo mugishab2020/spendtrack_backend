@@ -41,6 +41,7 @@ class TransactionResponse(BaseModel):
     description: Optional[str]
     month: int
     year: int
+    type: str # 'income' or 'expense'
     created_at: datetime
     
     class Config:
